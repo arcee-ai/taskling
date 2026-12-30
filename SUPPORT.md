@@ -1,0 +1,46 @@
+# Help with Taskling
+
+## Bring your Pilot history over
+
+Finish chats, stop active tasks and terminals, then quit Desktop Pilot. Keep
+the original app and its data. On first launch, stable can offer a one-time
+import if you used the default Pilot profile and haven't used stable before.
+Choose the import to copy your history. Declining skips the copy and saves
+that choice.
+
+Stable and beta have separate histories. Pilot used the beta profile. Changes
+you make in stable won't appear in beta. If stable already has data or you
+chose a custom location, Taskling won't merge the two histories. If the
+import stops, keep both profiles intact. Check free space, quit both apps and
+start stable again. Avoid moving databases by hand or opening newer data
+with an older app.
+
+## Install or update safely
+
+- **A download stopped or verification failed.** Check your connection, clock
+  and free space. Retry from the [download page](README.md). Don't bypass
+  macOS security checks or install a package with a mismatched checksum.
+- **You already have Taskling.** Open your installed copy so it can update.
+  The command won't replace a different app or switch channels. On Mac, check
+  both Applications folders. Keep one working copy and avoid running from
+  the disk image. Use the same account that installed the app.
+- **Ubuntu reports a busy package manager.** Wait for other installs to
+  finish. If Ubuntu reports an interrupted installation, follow its package
+  repair instructions before trying again. Don't delete lock files. Only one
+  channel of the desktop package can be installed at a time.
+- **An update hasn't appeared.** Reconnect to the internet and allow time
+  for another check. Active tasks or terminals may delay installation. Save
+  your work before quitting. Never force quit to get an update.
+
+## Ask for help
+
+[Search existing issues](https://github.com/arcee-ai/taskling/issues) or
+[open a report](https://github.com/arcee-ai/taskling/issues/new/choose).
+Include your OS version, processor, channel and build. The terminal installer
+prints the version and build after verification. For browser installs include
+the original filename if the build is unknown.
+
+Issues are public. Use a minimal example with invented names. Remove account
+details, private code, prompts, file paths, tokens and keys. Don't upload raw
+logs, profiles, databases or unredacted screenshots. For possible security
+problems, use [private reporting](SECURITY.md).
