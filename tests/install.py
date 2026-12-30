@@ -53,10 +53,12 @@ class Bootstrap(unittest.TestCase):
         self.prepare()
         self.release()
 
-    def prepare(self, pin=None):
+    def prepare(self, pin=None, *, enabled=True):
         # Patch only a temporary copy. Shipped installs have no test mode or pin override.
         prefix, rest = INSTALL.split("<<'PEM';\n")
         source = prefix + "<<'PEM';\n" + (pin or self.pin) + "\nPEM\n" + rest.split("\nPEM\n")[1]
+        if enabled:
+            source = source.replace("use constant DOWNLOADS_ENABLED => 0;", "use constant DOWNLOADS_ENABLED => 1;")
         source = source.replace("PATH=/usr/bin:/bin:/usr/sbin:/sbin", f"PATH={self.bin}:/usr/bin:/bin")
         source = source.replace("/usr/lib/os-release", str(self.root / "os-release"))
         source = source.replace("'/Applications/Taskling.app'", f"'{self.root}/system/Taskling.app'")
@@ -99,6 +101,25 @@ class Bootstrap(unittest.TestCase):
         self.assertFalse(list((self.root / ".taskling-installer").glob("download-*")))
         self.assertFalse(list((self.root / "Applications").glob(".taskling-*")))
         return proc.stdout + proc.stderr
+
+    def test_release_pin_and_rollout_hold(self):
+        pin = INSTALL.split("<<'PEM';\n")[1].split("\nPEM\n")[0] + "\n"
+        der = subprocess.check_output(["openssl", "pkey", "-pubin", "-outform", "DER"],
+                                      input=pin.encode("ascii"))
+        self.assertEqual(hashlib.sha256(der).hexdigest(),
+                         "5389042f34da7186c6e2ed3bfbff3fd1a0017da738046e5bef02bdc7aaf2d81d")
+        self.prepare(pin.rstrip(), enabled=False)
+        for linux in (False, True):
+            for beta in (False, True):
+                self.assertIn("not available", self.invoke(linux=linux, beta=beta, ok=False,
+                                                           DOWNLOADS_ENABLED="1"))
+                self.assertNotIn("updates/", self.calls)
+                self.assertFalse((self.root / ".taskling-installer").exists())
+        # Even after activation, the release key must reject a valid test signature.
+        self.prepare(pin.rstrip())
+        self.assertIn("Cannot authenticate", self.invoke(ok=False))
+        self.assertIn("updates/stable.json", self.calls)
+        self.assertNotIn("/download/", self.calls)
 
     def test_missing_pin_and_lock(self):
         self.prepare("UNCONFIGURED")

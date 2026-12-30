@@ -26,6 +26,11 @@ on its current channel.
 
 ## Install or update safely
 
+The terminal installer uses an embedded public key to verify each release
+before it downloads the app. If it says “Taskling downloads are not available
+yet,” installation is paused. Check back on the [download page](README.md)
+later. You don't need to change your security settings.
+
 - **A download stopped or verification failed.** Check your connection, clock
   and free space. Retry from the [download page](README.md). Don't bypass
   macOS security checks or install a package with a mismatched checksum.

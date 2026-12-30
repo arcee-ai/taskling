@@ -16,8 +16,19 @@ use JSON::PP;
 use MIME::Base64 qw(decode_base64 encode_base64);
 
 STDOUT->autoflush(1);
+use constant DOWNLOADS_ENABLED => 0;
 my $pin = <<'PEM';
-UNCONFIGURED
+-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAnN9wPGF9faUdzPIvt8E5
+ZZHtv0+GWa5bvD4KGqR2Roth2FBJNkwa56lCGX48wPpMcB1qyuN2nr3tRLebHpEp
+rTxN1NnZuZEVvrj9o8gkYJj7SXR2aUccf380LVZfXXGWwMNy4RX74VGu/4iRh7Vs
+oIJR31i2q7/GX7FNIPesujqzLv6CbgMPe2wJDZx3NlqML+idwhaf3dRowTK5DH72
+czBJB3YD47oz3IMliZkoXs/6N1yBRRSY11GZRLuzmCIqfInMssZwxOsh4o1/BMx1
+sWmjrDv8/cqMnjlZtoFcg8b0NQ15nuUzSoHOaWX2Q9H7mw54nUgnJhyKuGSVM8DB
+4kXQh5WtuwMEEe8L4ueeSudoNdfVPWuzI1SjCAx5C/0J8bxysCanqmzkeklgSRR1
+rrvC3MeotTAF46/vz46DULlRCwQqPtBz0QsjWv3+GlkgsWptZkuRRuSHYpIdfMzK
+W2JUXu6dDmOvwGHH7KD24F3JpPtaO2aeFf8iIMU1FVmvAgMBAAE=
+-----END PUBLIC KEY-----
 PEM
 my $json = JSON::PP->new->utf8->canonical;
 my $repo = 'arcee-ai/taskling';
@@ -308,7 +319,7 @@ sub install_ubuntu {
 sub main {
     die "Run the installer as your own user, without sudo.\n" if !$>;
     my $kind = platform();
-    die "Taskling downloads are not available yet.\n" unless $pin =~ /^-----BEGIN PUBLIC KEY-----/;
+    die "Taskling downloads are not available yet.\n" unless DOWNLOADS_ENABLED && $pin =~ /^-----BEGIN PUBLIC KEY-----/;
     $home =~ m{\A/} && -d $home && -O $home or die "Check your home folder.\n";
     my $state = "$home/.taskling-installer";
     owned_dir($state);
