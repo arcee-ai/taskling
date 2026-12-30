@@ -15,6 +15,15 @@ import stops, keep both profiles intact. Check free space, quit both apps and
 start stable again. Avoid moving databases by hand or opening newer data
 with an older app.
 
+## Choose a channel
+
+The main downloads and the terminal command install stable. When the
+download page offers an optional beta, use its separate download links to
+try a prerelease. For a fresh terminal installation, add `--beta` just before
+the last `)` in the command, so it ends with `install.sh --beta)`. A beta
+installation receives beta updates. The installer leaves an existing app
+on its current channel.
+
 ## Install or update safely
 
 - **A download stopped or verification failed.** Check your connection, clock

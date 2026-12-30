@@ -43,10 +43,12 @@ elif cmd == "sw_vers":
 elif cmd == "dpkg":
     print("amd64")
 elif cmd == "dpkg-query":
+    assert "${Taskling-Source}" in args[-1] and "${Taskling-Channel}" in args[-1]
     if (root / "installed").exists():
         print((root / "installed").read_text())
 elif cmd == "dpkg-deb":
-    fields = {"Architecture": "amd64", "Version": dpkg, "Package": "taskling-desktop"}
+    fields = {"Architecture": "amd64", "Version": dpkg, "Package": "taskling-desktop",
+              "Taskling-Channel": channel, "Taskling-Source": source}
     print(os.environ.get(args[-1], fields[args[-1]]))
 elif cmd == "mktemp":
     assert args == ["-d", "/var/tmp/taskling.XXXXXXXXXX"]
@@ -58,7 +60,8 @@ elif cmd == "sha256sum":
     print(os.environ.get("checksum", hashlib.sha256((root / deb).read_bytes()).hexdigest()), "", args[0])
 elif cmd == "apt-get":
     assert args == ["install", "--no-install-recommends", "--no-remove", "-y", f"/var/tmp/taskling.0123456789/{deb}"]
-    (root / "installed").write_text(f"taskling-desktop ii  amd64 {dpkg}")
+    (root / "installed").write_text(
+        f"taskling-desktop ii  amd64 {dpkg} {channel} {os.environ.get('installed_source',source)}")
 elif cmd == "rm":
     (root / deb).unlink(missing_ok=True)
 elif cmd == "ditto":

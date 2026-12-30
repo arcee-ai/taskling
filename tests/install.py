@@ -185,14 +185,41 @@ class Bootstrap(unittest.TestCase):
         self.assertNotIn("codesign", self.calls)
 
     def test_package_guards(self):
-        for field in ("Version", "Architecture", "Package"):
+        for field in ("Version", "Architecture", "Package", "Taskling-Channel", "Taskling-Source"):
             self.invoke(linux=True, ok=False, **{field: "wrong"})
+            self.assertNotIn("mktemp", self.calls)
+        for field in ("Taskling-Channel", "Taskling-Source"):
+            self.invoke(linux=True, ok=False, **{field: ""})
             self.assertNotIn("mktemp", self.calls)
         self.invoke(linux=True, ok=False, checksum="wrong")
         self.assertNotIn("apt-get", self.calls)
         self.invoke(linux=True, ok=False, fail="apt-get")
         self.assertFalse((self.root / "taskling-desktop.deb").exists())
         self.invoke(linux=True)
+
+    def test_installed_identity(self):
+        self.invoke(linux=True, ok=False, installed_source="a" * 40)
+        self.assertIn("apt-get", self.calls)
+        status = self.root / "installed"
+        conflict = status.read_text()
+        for record in [conflict, conflict.replace("stable", "beta"),
+                       conflict.replace("ii  ", "iU  "), conflict.removesuffix("a" * 40)]:
+            status.write_text(record)
+            self.invoke(linux=True, ok=False)
+            self.assertNotIn("/download/", self.calls)
+            self.assertNotIn("mktemp", self.calls)
+        status.write_text(conflict.replace("ii  ", "rc  "))
+        self.invoke(linux=True)
+        self.assertIn("apt-get", self.calls)
+
+    def test_older_installations_keep_their_update_owner(self):
+        self.invoke()
+        self.invoke(linux=True)
+        self.release("0.1.1", 10001002)
+        for linux in (False, True):
+            self.assertIn("Open it for automatic updates", self.invoke(linux=linux))
+            self.assertNotIn("/download/", self.calls)
+            self.assertNotIn("mktemp", self.calls)
 
     def test_replay(self):
         self.release("0.1.2", 10001003)

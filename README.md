@@ -12,17 +12,18 @@ Taskling is a desktop app for working with coding agents on your projects.
 <!-- taskling-beta -->
 <!-- /taskling-beta -->
 
-**Mac** — Open the disk image, drag **Taskling** to **Applications**, eject the
-image and open the installed app. The app is signed and notarized. You may see
+**Coming from Desktop Pilot?** Finish active work and quit Pilot first. Read
+[how to bring your history over](SUPPORT.md#bring-your-pilot-history-over)
+before opening Taskling.
+
+**Mac** — On Apple silicon with macOS 14 or later, open the disk image,
+drag **Taskling** to **Applications**, eject the image and open the
+installed app. The app is signed and notarized. You may see
 **Mark Van Aken** as the developer while we transition to company signing.
 If asked to replace an app, cancel and [check your existing copy](SUPPORT.md).
 
 **Ubuntu** — Open the downloaded package with **App Center**, choose **Install**
 and authorize installation. Open **Taskling** from **Show Apps**.
-
-**Coming from Desktop Pilot?** Finish active work and quit Pilot first. Read
-[how to bring your history over](SUPPORT.md#bring-your-pilot-history-over)
-before opening Taskling.
 
 ## Install from Terminal
 

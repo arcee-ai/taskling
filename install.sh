@@ -175,8 +175,20 @@ sub remember {
     $fh->sync && close($fh) && rename($path, $file) or die "Cannot save release history.\n";
 }
 
+# Leave maintenance of a verified, earlier installation to its own updater.
+sub existing_build {
+    my ($release, $version, $order, $source) = @_;
+    return if $version eq $release->{version} && $order eq $release->{order}
+        && $source eq $release->{source_sha};
+    $order =~ /\A[0-9]{8}\z/ && $order > 10_000_000 && $order < $release->{order}
+        && $source =~ /\A[0-9a-f]{40}\z/ && $source ne $release->{source_sha}
+        && version_key($version) lt version_key($release->{version})
+        or die "Conflicting or newer installation. Nothing was replaced.\n";
+    print "Keeping Taskling $version. Open it for automatic updates.\n";
+}
+
 sub verify_app {
-    my ($app, $release) = @_;
+    my ($app, $release, $existing) = @_;
     !-l $app && -d $app && -O $app && -w $app
         or die "Leave the existing app in place and check its ownership.\n";
     my $id = "ai.arcee.taskling.electron.$channel";
@@ -191,6 +203,9 @@ sub verify_app {
     my $manifest = $json->decode(read_file("$resources/manifest.json"));
     my $engine = $json->decode(read_file("$resources/engine-identity.json"));
     my ($order, $source, $version) = @$release{qw(order source_sha version)};
+    if ($existing) {
+        ($order, $source, $version) = ($manifest->{order}, $engine->{source_revision}, $engine->{product_version});
+    }
     my $identity = {track => $channel, product_version => $version,
         source_revision => $source, build_id => "taskling-$channel-$order-$source"};
     $manifest->{kind} eq 'release-macos' && $manifest->{bundleIdentifier} eq $id && $manifest->{architecture} eq 'arm64'
@@ -198,20 +213,24 @@ sub verify_app {
         && $json->encode($engine) eq $json->encode($identity)
         && $json->encode($manifest->{engine_identity}) eq $json->encode($identity)
         && -x "$resources/taskling" or die "App does not match this release.\n";
+    existing_build($release, $version, $order, $source) if $existing;
 }
 
-sub install_mac {
-    my ($file, $release) = @_;
+sub prepare_mac {
+    my ($release) = @_;
     my $dir = "$home/Applications";
-    my $app = "$dir/Taskling.app";
     my $system = '/Applications/Taskling.app';
     die "Taskling.app exists in /Applications. Nothing was replaced. Check that copy before continuing.\n"
         if -e $system || -l $system;
     owned_dir($dir);
+    my $app = "$dir/Taskling.app";
     if (-e $app || -l $app) {
-        print "Keeping the existing ~/Applications/Taskling.app. Checking its identity.\n";
-        verify_app($app, $release);
-    } else {
+        verify_app($app, $release, 1);
+        register_app($app);
+        return;
+    }
+    return sub {
+        my ($file) = @_;
         my $stage = tempdir('.taskling-XXXXXXXX', DIR => $dir, CLEANUP => 1);
         run('ditto', '-x', '-k', $file, $stage);
         my $candidate = "$stage/Taskling.app";
@@ -224,19 +243,29 @@ function run(paths) {
         throw Error('Could not move Taskling. Check for an existing app.');
 }
 MOVE
-    }
+        register_app($app);
+    };
+}
+
+sub register_app {
+    my ($app) = @_;
     run('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister',
         '-f', $app);
     print "Open Taskling in your home folder’s Applications directory.\n";
 }
 
 sub installed_deb {
-    my ($version) = @_;
-    my $list = output('dpkg-query', '-W', '-f=${Package} ${db:Status-Abbrev} ${Architecture} ${Version}\n');
+    my ($release, $exact) = @_;
+    my $fields = '${Package} ${db:Status-Abbrev} ${Architecture} ${Version} ${Taskling-Channel} ${Taskling-Source}\n';
+    my $list = output('dpkg-query', '-W', "-f=$fields");
     my @rows = grep { /^taskling-desktop / } split /\n/, $list;
-    return 0 if !@rows;
-    @rows == 1 && $rows[0] eq "taskling-desktop ii  amd64 $version"
-        or die "Existing Taskling package differs or needs repair. See https://github.com/arcee-ai/taskling/blob/main/SUPPORT.md\n";
+    return 0 if !@rows || (@rows == 1 && $rows[0] =~ /^taskling-desktop rc  /);
+    @rows == 1 && $rows[0] =~ /\Ataskling-desktop ii  amd64 1:([0-9]+)\+([0-9.]+(?:~beta\.[0-9]+)?) $channel ([a-f0-9]{40})\z/
+        or die "Existing package differs or needs repair. See https://github.com/arcee-ai/taskling/blob/main/SUPPORT.md\n";
+    my ($order, $version, $source) = ($1, $2, $3);
+    $version =~ s/~/-/;
+    die "Installed package version differs.\n" if $exact && $version ne $release->{version};
+    existing_build($release, $version, $order, $source);
     return 1;
 }
 
@@ -244,11 +273,12 @@ sub install_ubuntu {
     my ($file, $release, $asset) = @_;
     (my $v = $release->{version}) =~ s/-/~/;
     my $version = "1:$release->{order}+$v";
-    for my $field (['Package', 'taskling-desktop'], ['Architecture', 'amd64'], ['Version', $version]) {
+    for my $field (['Package', 'taskling-desktop'], ['Architecture', 'amd64'], ['Version', $version],
+                      ['Taskling-Channel', $channel], ['Taskling-Source', $release->{source_sha}]) {
         output('dpkg-deb', '--field', $file, $field->[0]) eq $field->[1]
             or die "Unexpected Debian package $field->[0].\n";
     }
-    if (!installed_deb($version)) {
+    if (!installed_deb($release)) {
         print "Ubuntu needs permission to install Taskling and its dependencies.\n";
         my $dir = output('sudo', '/usr/bin/mktemp', '-d', '/var/tmp/taskling.XXXXXXXXXX');
         $dir =~ m{\A/var/tmp/taskling\.[A-Za-z0-9]{10}\z} or die "Could not stage package.\n";
@@ -261,11 +291,11 @@ sub install_ubuntu {
             open STDIN, '<', '/dev/null' or die "Cannot reset input.\n";
             output('sudo', '/usr/bin/sha256sum', $deb) eq "$asset->{sha256}  $deb"
                 or die "Staged package checksum mismatch.\n";
-            unless (installed_deb($version)) {
+            unless (installed_deb($release)) {
                 run('sudo', '/usr/bin/apt-get', 'install', '--no-install-recommends', '--no-remove',
                     '-y', $deb);
             }
-            installed_deb($version) or die "Ubuntu did not finish the installation.\n";
+            installed_deb($release, 1) or die "Ubuntu did not finish the installation.\n";
         };
         my $error = $@;
         run('sudo', '/usr/bin/rm', '-f', '--', $deb);
@@ -292,6 +322,16 @@ sub main {
         or die "Cannot authenticate this $channel release. Check the connection and retry.\n";
     remember($state, $release);
     my ($asset) = grep { $_->{kind} eq $kind } @{$release->{assets}};
+    my $install;
+    if ($kind eq 'zip') {
+        $install = prepare_mac($release) or return;
+    } else {
+        if (installed_deb($release)) {
+            print "Open Taskling from Show Apps.\n";
+            return;
+        }
+        $install = sub { install_ubuntu($_[0], $release, $asset) };
+    }
     my $file = "$tmp/$asset->{name}";
     print "Downloading $asset->{name}…\n";
     download($asset->{url}, $file, $asset->{size});
@@ -300,8 +340,7 @@ sub main {
         && Digest::SHA->new(256)->addfile($fh)->hexdigest eq $asset->{sha256}
         or die "Download size or checksum mismatch. Retry from a trusted network.\n";
     print "Verified Taskling $release->{version} ($channel, build $release->{order}).\n";
-    if ($kind eq 'zip') { install_mac($file, $release) }
-    else { install_ubuntu($file, $release, $asset) }
+    $install->($file);
 }
 
 main();
