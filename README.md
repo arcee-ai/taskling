@@ -12,9 +12,15 @@ Taskling is a desktop app for working with coding agents on your projects.
 <!-- taskling-beta -->
 <!-- /taskling-beta -->
 
+Choose the download that matches your operating system and processor.
+On Linux, `uname -m` should show `x86_64` and `/etc/os-release` should identify
+Ubuntu 24.04. The Ubuntu package is the only Linux download listed here.
+
 **Coming from Desktop Pilot?** Finish active work and quit Pilot first. Read
 [how to bring your history over](SUPPORT.md#bring-your-pilot-history-over)
 before opening Taskling.
+
+## Install from a browser
 
 **Mac** — On Apple silicon with macOS 14 or later, open the disk image,
 drag **Taskling** to **Applications**, eject the image and open the
@@ -22,8 +28,10 @@ installed app. The app is signed and notarized. You may see
 **Mark Van Aken** as the developer while we transition to company signing.
 If asked to replace an app, cancel and [check your existing copy](SUPPORT.md).
 
-**Ubuntu** — Open the downloaded package with **App Center**, choose **Install**
-and authorize installation. Open **Taskling** from **Show Apps**.
+**Ubuntu** — Open **Downloads** in Files. Right-click the downloaded `.deb`,
+choose **Open With** and select **App Center**. Choose **Install** and authorize
+the package installation. Open **Taskling** from **Show Apps**. If App Center
+can't open the file, use the terminal command below.
 
 ## Install from Terminal
 
@@ -38,6 +46,12 @@ before running it. Run it as yourself, without `sudo`.
 The installer checks the release signature, file size and checksum. On Mac,
 open **Taskling** in your home folder’s **Applications** directory. On Ubuntu,
 authorize the package installation once, then open **Taskling** from **Show Apps**.
+
+## First launch
+
+Open **Settings → Accounts & keys** to connect a model provider. Choose
+**New project** and select the folder you want to work in. Pick a model
+and start a chat. Keep credentials in the account settings.
 
 ## Updates and help
 

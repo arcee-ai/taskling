@@ -88,12 +88,14 @@ class Bootstrap(unittest.TestCase):
         (self.root / "asset").write_bytes(data)
         (self.root / "feed").write_bytes(encode(dict(payload=b64(payload), signature=b64(sig))))
 
-    def invoke(self, linux=False, beta=False, ok=True, **env):
+    def invoke(self, linux=False, beta=False, ok=True, local=False, **env):
         log = self.root / "calls"
         log.write_text("")
         variables = dict(HOME=str(self.root), PATH=str(self.bin), os="Linux" if linux else "Darwin",
                          arch="x86_64" if linux else "arm64", requested="beta" if beta else "stable")
         command = COMMAND.replace("install.sh)", "install.sh --beta)") if beta else COMMAND
+        if local:
+            command = command[:-1] + ' --download "$HOME")'
         proc = subprocess.run(["/bin/sh", "-c", command], cwd=self.root, text=True,
                               env={**variables, **env}, capture_output=True, timeout=30)
         self.calls = log.read_text()
