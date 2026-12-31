@@ -30,11 +30,11 @@ if cmd in ("curl", "wget"):
         if os.environ.get("partial"):
             sys.exit(1)
     elif url.endswith(".json"):
-        prefix = "arch/" if os.environ.get("arch_test") else ""
+        prefix = "arch/" if os.environ.get("arch_test") else "fedora/" if os.environ.get("fedora_test") else ""
         assert url == f"https://raw.githubusercontent.com/arcee-ai/taskling/main/updates/{prefix}{os.environ['requested']}.json"
         sys.stdout.buffer.write((root / "feed").read_bytes())
     else:
-        if os.environ.get("arch_test"):
+        if os.environ.get("arch_test") or os.environ.get("fedora_test"):
             row = next(a for a in p["assets"] if a["url"] == url)
             sys.stdout.buffer.write((root / row["name"]).read_bytes())
             sys.exit(0)
