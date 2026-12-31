@@ -38,7 +38,7 @@ my $json = JSON::PP->new->utf8->canonical;
 my $repo = 'arcee-ai/taskling';
 my $home = $ENV{HOME} // '';
 my $folder = @ARGV >= 2 && $ARGV[-2] eq '--download' ? (splice @ARGV, -2)[1] : undef;
-my $arch_route;
+my $companion;
 my $channel = !@ARGV ? 'stable' : @ARGV == 1 && $ARGV[0] eq '--beta' ? 'beta'
     : die "Usage: sh install.sh [--beta]\n";
 $ENV{LC_ALL} = 'C';
@@ -260,6 +260,123 @@ except (OSError, subprocess.CalledProcessError, ValueError, tarfile.TarError):
 ARCH
 }
 
+# A Fedora build requires independent qualification and an approved RPM key.
+use constant FEDORA_ENABLED => 0;
+my $fedora_fingerprint = 'UNCONFIGURED_FEDORA_FINGERPRINT';
+my $fedora_certificate = <<'FEDORA_KEY';
+UNCONFIGURED_FEDORA_CERTIFICATE
+FEDORA_KEY
+my $rpm_query = '%{NAME} %{EPOCH} %{VERSION} %{RELEASE} %{ARCH} %{VCS}\n';
+
+sub fedora_host {
+    my ($release) = @_;
+    $release =~ /^VARIANT_ID=(?:workstation|"workstation")$/m
+        && $release =~ /^VERSION_ID=(?:45|"45")$/m
+        && !-e '/run/ostree-booted' && !-e '/sysroot/ostree' && !-e '/ostree'
+        or die "Use conventional Fedora Workstation 45 x86-64. Atomic desktops are unsupported.\n";
+    for my $tool (qw(dnf5 rpm rpmkeys sudo)) {
+        -x "/usr/bin/$tool" or die "Fedora installation requires $tool.\n";
+    }
+    $fedora_fingerprint =~ /\A[A-F0-9]{40}\z/
+        && $fedora_certificate =~ /^-----BEGIN PGP PUBLIC KEY BLOCK-----/
+        or die "Fedora downloads are not available yet.\n";
+    return 'rpm';
+}
+
+sub fedora_installed {
+    my ($release, $exact) = @_;
+    my $installed = output('rpm', '-qa', '--qf', $rpm_query, 'taskling-desktop');
+    return 0 unless length $installed;
+    $installed =~ /\Ataskling-desktop \(none\) ([0-9.]+(?:~beta\.[0-9]+)?) ([0-9]+) x86_64 git:([a-f0-9]{40})\z/
+        or die "Unexpected Taskling RPM. Keep the existing installation and check its origin.\n";
+    my ($version, $order, $source) = ($1, $2, $3);
+    my $ready = "1:$order+$version";
+    $version =~ s/~/-/;
+    version_key($version);
+    my $identity = {schema => 1, channel => $channel, version => $version, order => 0 + $order, source_sha => $source};
+    my $local = read_file('/usr/lib/taskling-desktop/installed.json');
+    ($json->encode($identity) . "\n") eq $local && read_file('/var/lib/taskling-desktop/ready') eq "$ready\n"
+        or die "Taskling needs repair. Check the package manager before retrying.\n";
+    die "Installed RPM differs from this release.\n" if $exact && $version ne $release->{version};
+    existing_build($release, $version, $order, $source);
+    print "Open Taskling from the applications menu.\n";
+    return 1;
+}
+
+sub rpm_fingerprints {
+    my $keys = output('rpmkeys', @_, '--list');
+    return map { /\A([A-Fa-f0-9]{40,64})\b/ ? uc($1) : die "Cannot identify RPM signing key.\n" }
+        split /\n/, $keys;
+}
+
+sub verify_rpm {
+    my ($dir, $file, $key, $release) = @_;
+    my @isolated = ('--dbpath', "$dir/db", '--define', '_keyring rpmdb', '--define', '_pkgverify_level all');
+    mkdir "$dir/db", 0700 or die "Cannot create temporary RPM database.\n";
+    run('rpm', @isolated, '--initdb');
+    run('rpmkeys', @isolated, '--import', $key);
+    my @trusted = rpm_fingerprints(@isolated);
+    @trusted == 1 && $trusted[0] eq $fedora_fingerprint or die "Unexpected Fedora signing key.\n";
+    my $status = output('rpmkeys', @isolated, '--checksig', $file);
+    $status =~ /\bsignatures OK\z/i or die "RPM signature missing or invalid.\n";
+    (my $version = $release->{version}) =~ s/-/~/;
+    output('rpm', @isolated, '-qp', '--qf', $rpm_query, $file)
+        eq "taskling-desktop (none) $version $release->{order} x86_64 git:$release->{source_sha}"
+        or die "RPM does not match this release.\n";
+    output('rpm', @isolated, '-qp', '--obsoletes', $file) eq ''
+        or die "Refusing an RPM that replaces other packages.\n";
+}
+
+sub stage_rpm_input {
+    my ($input, $output, $digest) = @_;
+    sysopen STDIN, $input, O_RDONLY | O_NOFOLLOW | O_NONBLOCK or die "Cannot reopen Fedora download.\n";
+    run('sudo', '/usr/bin/dd', "of=$output", 'bs=1M', 'conv=excl', 'status=none');
+    open STDIN, '<', '/dev/tty' or die "Run in an interactive terminal.\n";
+    output('sudo', '/usr/bin/sha256sum', $output) eq "$digest  $output"
+        or die "Fedora staging checksum mismatch.\n";
+}
+
+sub install_fedora {
+    my ($file, $release, $asset) = @_;
+    my $dir = tempdir('/tmp/taskling-rpm-XXXXXXXX', CLEANUP => 1);
+    my $key = "$dir/package.asc";
+    write_file($key, $fedora_certificate);
+    print "Checking the RPM signature and package identity…\n";
+    verify_rpm($dir, $file, $key, $release);
+    print "Verified Taskling $release->{version} ($channel, build $release->{order}).\n";
+    return if fedora_installed($release);
+    open STDIN, '<', '/dev/tty' or die "Run in an interactive terminal to review DNF's plan.\n";
+    my $enroll = !grep { $_ eq $fedora_fingerprint } rpm_fingerprints();
+    if ($enroll) {
+        print "Signing fingerprint: $fedora_fingerprint\n",
+              "Adding this key grants system-wide RPM trust, including for packages other than Taskling.\n",
+              "The key stays trusted if you cancel DNF or uninstall. Type trust to add it, or Enter to cancel: ";
+        my $answer = <STDIN>;
+        defined $answer && $answer eq "trust\n" or die "Cancelled without adding the signing key.\n";
+    }
+    print "Review DNF's plan. Decline unexpected removals or replacements.\n";
+    my $stage = output('sudo', '/usr/bin/mktemp', '-d', '/var/tmp/taskling.XXXXXXXXXX');
+    $stage =~ m{\A/var/tmp/taskling\.[A-Za-z0-9]{10}\z} or die "Cannot stage RPM.\n";
+    my ($rpm, $cert) = ("$stage/taskling-desktop.rpm", "$stage/package.asc");
+    eval {
+        stage_rpm_input($file, $rpm, $asset->{sha256});
+        stage_rpm_input($key, $cert, Digest::SHA::sha256_hex($fedora_certificate)) if $enroll;
+        unless (fedora_installed($release)) {
+            if ($enroll && !grep { $_ eq $fedora_fingerprint } rpm_fingerprints()) {
+                run('sudo', '/usr/bin/rpmkeys', '--import', $cert);
+            }
+            grep { $_ eq $fedora_fingerprint } rpm_fingerprints() or die "RPM key is not trusted.\n";
+            run('sudo', '/usr/bin/dnf5', '--setopt=localpkg_gpgcheck=1', '--setopt=assumeyes=0',
+                '--setopt=defaultyes=0', '--setopt=install_weak_deps=0', 'install', $rpm);
+            fedora_installed($release, 1) or die "Fedora did not finish installation.\n";
+        }
+    };
+    my $error = $@;
+    run('sudo', '/usr/bin/rm', '-f', '--', $rpm, $cert);
+    run('sudo', '/usr/bin/rmdir', '--', $stage);
+    die $error if $error;
+}
+
 sub platform {
     my $os = output('uname', '-s');
     my $arch = output('uname', '-m');
@@ -269,6 +386,7 @@ sub platform {
     }
     if ($os eq 'Linux' && $arch eq 'x86_64') {
         my $release = read_file('/usr/lib/os-release');
+        return fedora_host($release) if FEDORA_ENABLED && $release =~ /^ID=(?:fedora|"fedora")$/m;
         return 'pkg.tar.zst' if ARCH_ENABLED && $release =~ /^ID=(?:arch|"arch")$/m;
         return 'deb' if $release =~ /^ID=(?:ubuntu|"ubuntu")$/m
             && $release =~ /^VERSION_ID=(?:24\.04|"24\.04")$/m
@@ -325,10 +443,11 @@ sub validate {
     $order =~ /\A[0-9]{8}\z/ && $order > 10_000_000 && $order <= 99_989_999
         && $sha =~ /\A[0-9a-f]{40}\z/ or die "Invalid release identity.\n";
     my %targets = (zip => ['macos', 'arm64'], dmg => ['macos', 'arm64'], deb => ['ubuntu', 'amd64']);
-    if ($arch_route) {
+    if ($companion eq 'arch') {
         %targets = map { $_ => ["arch", "x86_64"] } qw(pkg.tar.zst pkg.tar.zst.sig);
         $p->{assets}[0]{kind} eq "pkg.tar.zst" or die "Unexpected package order.\n";
     }
+    %targets = (rpm => ["fedora", "x86_64"]) if $companion eq 'fedora';
     my @rows;
     for my $row (@{$p->{assets}}) {
         my ($kind, $size, $hash) = @$row{qw(kind size sha256)};
@@ -370,7 +489,7 @@ sub owned_dir {
 
 sub remember {
     my ($state, $release) = @_;
-    my $file = "$state/" . ($arch_route ? "arch-" : "") . "$channel.json";
+    my $file = "$state/" . ($companion ? "$companion-" : "") . "$channel.json";
     my $body = $json->encode($release);
     if (-e $file || -l $file) {
         my $previous = read_file($file);
@@ -518,9 +637,9 @@ sub install_ubuntu {
 sub main {
     die "Run the installer as your own user, without sudo.\n" if !$>;
     my $kind = platform();
-    $arch_route = $kind eq 'pkg.tar.zst';
-    die "Local package installation unavailable.\n" if defined $folder && !$arch_route;
-    if ($arch_route) {
+    $companion = $kind eq 'pkg.tar.zst' ? 'arch' : $kind eq 'rpm' ? 'fedora' : '';
+    die "Local package installation unavailable.\n" if defined $folder && !$companion;
+    if ($companion eq 'arch') {
         $arch_primary =~ /\A[A-F0-9]{40}\z/ && $arch_signer =~ /\A[A-F0-9]{40}\z/
             && $arch_primary ne $arch_signer && $arch_certificate =~ /^-----BEGIN PGP PUBLIC KEY BLOCK-----/
             or die "Taskling downloads are not available yet.\n";
@@ -534,20 +653,23 @@ sub main {
     flock($lock, LOCK_EX | LOCK_NB) or die "Another installation is in progress.\n";
     my $tmp = tempdir('download-XXXXXXXX', DIR => $state, CLEANUP => 1);
     print "Checking the Taskling $channel release…\n";
-    my $feed = $arch_route ? "arch/$channel" : $channel;
+    my $feed = $companion ? "$companion/$channel" : $channel;
     unless (defined $folder) {
         download("https://raw.githubusercontent.com/$repo/main/updates/$feed.json", "$tmp/feed", 65536);
     }
-    my $envelope = read_file(defined $folder ? "$folder/update-arch.json" : "$tmp/feed");
+    my $envelope = read_file(defined $folder ? "$folder/update-$companion.json" : "$tmp/feed");
     length($envelope) <= 65536 or die "Oversized metadata.\n";
     my $release = eval { authenticate($tmp, $envelope) }
         or die "Cannot authenticate this $channel release. Check the connection and retry.\n";
     remember($state, $release);
-    return install_arch($tmp, $release, $envelope, $folder) if $arch_route;
+    return install_arch($tmp, $release, $envelope, $folder) if $companion eq 'arch';
     my ($asset) = grep { $_->{kind} eq $kind } @{$release->{assets}};
     my $install;
     if ($kind eq 'zip') {
         $install = prepare_mac($release) or return;
+    } elsif ($kind eq 'rpm') {
+        return if fedora_installed($release);
+        $install = sub { install_fedora($_[0], $release, $asset) };
     } else {
         if (installed_deb($release)) {
             print "Open Taskling from Show Apps.\n";
@@ -557,12 +679,26 @@ sub main {
     }
     my $file = "$tmp/$asset->{name}";
     print "Downloading $asset->{name}…\n";
-    download($asset->{url}, $file, $asset->{size});
+    if (defined $folder) {
+        sysopen my $src, "$folder/$asset->{name}", O_RDONLY | O_NOFOLLOW | O_NONBLOCK
+            or die "Cannot open local package.\n";
+        -f $src && -s $src == $asset->{size} or die "Wrong local package size.\n";
+        sysopen my $dst, $file, O_WRONLY | O_CREAT | O_EXCL, 0600 or die "Cannot stage local package.\n";
+        my $left = $asset->{size};
+        while ($left) {
+            my $count = read($src, my $chunk, 65536);
+            $count && $count <= $left && print {$dst} $chunk or die "Local package changed.\n";
+            $left -= $count;
+        }
+        close $dst or die "Cannot finish writing local package.\n";
+    } else {
+        download($asset->{url}, $file, $asset->{size});
+    }
     sysopen my $fh, $file, O_RDONLY | O_NOFOLLOW or die "Cannot read download.\n";
     -f $fh && -s $fh == $asset->{size}
         && Digest::SHA->new(256)->addfile($fh)->hexdigest eq $asset->{sha256}
         or die "Download size or checksum mismatch. Retry from a trusted network.\n";
-    print "Verified Taskling $release->{version} ($channel, build $release->{order}).\n";
+    print "Verified Taskling $release->{version} ($channel, build $release->{order}).\n" unless $kind eq 'rpm';
     $install->($file);
 }
 

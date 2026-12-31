@@ -32,3 +32,29 @@ the affected key, notify users through a security advisory and replace the
 trust anchors through an independently authenticated channel. Do not rely on
 a compromised key to approve its replacement. Check rejection of the old
 signature and verification of the new one before resuming.
+
+## Fedora checks
+
+Fedora installation is disabled. The [guest walkthrough](FEDORA.md) is for
+disposable machines only. No production RPM key or Fedora download link is
+configured.
+
+Run `python3 -B tests/fedora.py -v` as a regular user with GnuPG, OpenSSL,
+Python 3 and system Perl. It signs test metadata with a temporary RSA key,
+generates a separate OpenPGP certificate, and substitutes command doubles for
+RPM, sudo and DNF5. It checks routing, package identity, signature failure
+handling, consent, staging, retries and incomplete installations. A passing
+run doesn't establish that RPM or the desktop works on a Fedora machine.
+
+To prepare a test installer for a disposable guest, use fresh public fixture
+files. Run this from the repository root in a scratch checkout.
+
+```sh
+python3 -B tests/fixture-fedora.py public.pem package.asc fingerprint guest-install.sh
+```
+
+Use the feed's public RSA key in SPKI PEM format, one ASCII-armored RSA-3072
+public signing certificate and its uppercase 40-character primary fingerprint.
+The helper creates a new file, enables only the core and Fedora switches in
+that copy, and never needs private keys. Keep the copy out of distribution.
+Transfer it and the matching signed test files to the disposable guest.
