@@ -156,7 +156,8 @@ def verify_signature(archive, sig):
     good = [row for row in records if row[0] == "VALIDSIG"]
     bad = {"BADSIG", "ERRSIG", "EXPKEYSIG", "EXPSIG", "REVKEYSIG", "KEYEXPIRED", "SIGEXPIRED"}
     require(len(good) == 1 and len(good[0]) == 11 and good[0][1] == signer
-            and good[0][-1] == primary and good[0][7] == "22" and good[0][9] == "00"
+            and good[0][-1] == primary and good[0][7] == "22"
+            and good[0][8] in {"8", "9", "10"} and good[0][9] == "00"
             and not any(row[0] in bad for row in records), "Unexpected package signer.")
     archive.seek(0)
     return ring.read_bytes()

@@ -18,3 +18,17 @@ with `pacman -T` and stops if any are missing. A real installation would
 hand the verified files to the package's own transaction manager. The
 stand-in checks staging and arguments only. It cannot qualify pacman hooks,
 desktop integration, automatic upgrades or recovery on a real machine.
+
+## Arch trust changes
+
+Rotate the signing subkey before December 30, 2028 UTC. Check the replacement
+certificate and both fingerprints through an independent trusted channel.
+Update the public certificate, primary fingerprint and signing fingerprint
+together in the installer, package updater and release verifier. Test a
+transition on a disposable installation before resuming distribution.
+
+For a suspected compromise, pause distribution and installer access, revoke
+the affected key, notify users through a security advisory and replace the
+trust anchors through an independently authenticated channel. Do not rely on
+a compromised key to approve its replacement. Check rejection of the old
+signature and verification of the new one before resuming.

@@ -155,6 +155,28 @@ class Arch(unittest.TestCase):
     def test_recheck_staging(self):
         self.assertIn("Staged file checksum mismatch", self.invoke(ok=False, substitute="1"))
 
+    def test_unapproved_digest(self):
+        # Keep the real key and signature check, vary only the reported digest ID.
+        wrapper = self.case.bin / "gpg"
+        wrapper.unlink()
+        wrapper.write_text(f"""#!{sys.executable}
+import subprocess, sys
+result = subprocess.run([{shutil.which('gpg')!r}, *sys.argv[1:]], stdout=subprocess.PIPE)
+if '--verify' in sys.argv:
+    for line in result.stdout.decode().splitlines():
+        if line.startswith('[GNUPG:] VALIDSIG '):
+            parts = line.split()
+            parts[9] = '999'
+            line = ' '.join(parts)
+        print(line)
+else:
+    sys.stdout.buffer.write(result.stdout)
+sys.exit(result.returncode)
+""")
+        wrapper.chmod(0o700)
+        self.assertIn("Unexpected package signer", self.invoke(ok=False))
+        self.assertNotIn("pacman", self.case.calls)
+
     def test_pin_mismatch(self):
         script = self.installer.read_text()
         for pin in (self.primary, self.signer):
