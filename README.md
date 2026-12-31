@@ -4,7 +4,7 @@ Taskling is a desktop app for working with coding agents on your projects.
 
 <!-- taskling-stable -->
 
-| [**Download for Mac**](https://github.com/arcee-ai/taskling/releases/download/v0.1.0/Taskling-0.1.0-macos-arm64.dmg) | [**Download for Ubuntu**](https://github.com/arcee-ai/taskling/releases/download/v0.1.0/Taskling-0.1.0-ubuntu-amd64.deb) |
+| [**Download for Mac**](https://github.com/arcee-ai/taskling/releases/download/v0.1.1/Taskling-0.1.1-macos-arm64.dmg) | [**Download for Ubuntu**](https://github.com/arcee-ai/taskling/releases/download/v0.1.1/Taskling-0.1.1-ubuntu-amd64.deb) |
 | :---: | :---: |
 | Apple silicon · macOS 14+ · DMG | Ubuntu 24.04 · x86-64 · DEB |
 
