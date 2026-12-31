@@ -1,3 +1,50 @@
-# taskling
+# Taskling
 
-Coming soon
+Taskling is a desktop app for working with coding agents on your projects.
+
+<!-- taskling-stable -->
+
+| [**Download for Mac**](https://github.com/arcee-ai/taskling/releases/download/v0.1.0/Taskling-0.1.0-macos-arm64.dmg) | [**Download for Ubuntu**](https://github.com/arcee-ai/taskling/releases/download/v0.1.0/Taskling-0.1.0-ubuntu-amd64.deb) |
+| :---: | :---: |
+| Apple silicon · macOS 14+ · DMG | Ubuntu 24.04 · x86-64 · DEB |
+
+<!-- /taskling-stable -->
+<!-- taskling-beta -->
+<!-- /taskling-beta -->
+
+**Coming from Desktop Pilot?** Finish active work and quit Pilot first. Read
+[how to bring your history over](SUPPORT.md#bring-your-pilot-history-over)
+before opening Taskling.
+
+**Mac** — On Apple silicon with macOS 14 or later, open the disk image,
+drag **Taskling** to **Applications**, eject the image and open the
+installed app. The app is signed and notarized. You may see
+**Mark Van Aken** as the developer while we transition to company signing.
+If asked to replace an app, cancel and [check your existing copy](SUPPORT.md).
+
+**Ubuntu** — Open the downloaded package with **App Center**, choose **Install**
+and authorize installation. Open **Taskling** from **Show Apps**.
+
+## Install from Terminal
+
+This command installs the full stable desktop app. You don't need a GitHub
+account, a checkout or developer tools. [Read the installer](install.sh)
+before running it. Run it as yourself, without `sudo`.
+
+```sh
+(u=https://raw.githubusercontent.com/arcee-ai/taskling/main/install.sh; script=$(if command -v curl >/dev/null; then curl -qfsS "$u"; else wget --no-config --max-redirect=0 -qO- "$u"; fi) && /bin/sh -c "$script" install.sh)
+```
+
+The installer checks the release signature, file size and checksum. On Mac,
+open **Taskling** in your home folder’s **Applications** directory. On Ubuntu,
+authorize the package installation once, then open **Taskling** from **Show Apps**.
+
+## Updates and help
+
+Taskling checks for updates at launch and periodically. It stays on your
+channel and waits for a safe pause or clean exit to finish an update.
+Keep working while it downloads. You don't need to run the installer again.
+
+[Get help or recover an installation](SUPPORT.md) ·
+[Report a bug or request a feature](https://github.com/arcee-ai/taskling/issues/new/choose) ·
+[Report a security issue privately](SECURITY.md)

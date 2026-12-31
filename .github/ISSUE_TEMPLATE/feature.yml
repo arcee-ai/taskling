@@ -1,0 +1,40 @@
+name: Request a feature
+description: Describe a task that could be easier.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Remove private code, prompts, names, paths,
+        credentials and account details. Don't attach raw logs or profiles.
+        [Report security issues privately](https://github.com/arcee-ai/taskling/security/advisories/new).
+  - type: input
+    id: system
+    attributes:
+      label: Operating system, version and processor
+      placeholder: Ubuntu 24.04 x86-64
+    validations:
+      required: true
+  - type: dropdown
+    id: channel
+    attributes:
+      label: Channel
+      options:
+        - Stable
+        - Beta
+        - Unsure
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Taskling version and build
+      description: Use the installer output or download filename. Enter unknown if unavailable.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What would you like to do?
+      description: Describe your goal, what gets in the way and what would help.
+    validations:
+      required: true
