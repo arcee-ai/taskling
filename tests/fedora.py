@@ -90,7 +90,8 @@ class Fedora(unittest.TestCase):
     def test_installer_pins_and_guest_copy(self):
         source = (install.ROOT / "install.sh").read_text()
         self.assertEqual(source, install.INSTALL)
-        for switch in ("DOWNLOADS", "ARCH", "FEDORA"):
+        self.assertIn("use constant DOWNLOADS_ENABLED => 1;", source)
+        for switch in ("ARCH", "FEDORA"):
             self.assertIn(f"use constant {switch}_ENABLED => 0;", source)
         pin = source.split("my $fedora_fingerprint = '")[1].split("'")[0]
         self.assertEqual(pin, "44EFD29D7A93C8F9F878594B8BC21B4E291B391E")
@@ -110,7 +111,6 @@ class Fedora(unittest.TestCase):
         feed = source.split("<<'PEM';\n")[1].split("\nPEM\n")[0]
         expected = source.replace(feed, self.case.pin).replace(pin, self.pin)
         expected = expected.replace(cert, self.cert.decode().strip())
-        expected = expected.replace("DOWNLOADS_ENABLED => 0", "DOWNLOADS_ENABLED => 1")
         expected = expected.replace("FEDORA_ENABLED => 0", "FEDORA_ENABLED => 1")
         self.assertEqual(self.script, expected)
 

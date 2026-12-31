@@ -57,8 +57,8 @@ class Bootstrap(unittest.TestCase):
         # Patch only a temporary copy. Shipped installs have no test mode or pin override.
         prefix, rest = INSTALL.split("<<'PEM';\n")
         source = prefix + "<<'PEM';\n" + (pin or self.pin) + "\nPEM\n" + rest.split("\nPEM\n")[1]
-        if enabled:
-            source = source.replace("use constant DOWNLOADS_ENABLED => 0;", "use constant DOWNLOADS_ENABLED => 1;")
+        if not enabled:
+            source = source.replace("use constant DOWNLOADS_ENABLED => 1;", "use constant DOWNLOADS_ENABLED => 0;")
         source = source.replace("PATH=/usr/bin:/bin:/usr/sbin:/sbin", f"PATH={self.bin}:/usr/bin:/bin")
         source = source.replace("/usr/lib/os-release", str(self.root / "os-release"))
         source = source.replace("'/Applications/Taskling.app'", f"'{self.root}/system/Taskling.app'")
@@ -117,11 +117,27 @@ class Bootstrap(unittest.TestCase):
                                                            DOWNLOADS_ENABLED="1"))
                 self.assertNotIn("updates/", self.calls)
                 self.assertFalse((self.root / ".taskling-installer").exists())
-        # Even after activation, the release key must reject a valid test signature.
+        # Use the shipped switch and release key, with a valid test signature.
         self.prepare(pin.rstrip())
         self.assertIn("Cannot authenticate", self.invoke(ok=False))
         self.assertIn("updates/stable.json", self.calls)
         self.assertNotIn("/download/", self.calls)
+
+    def test_stable_launch_command(self):
+        self.assertIn("use constant DOWNLOADS_ENABLED => 1;", INSTALL)
+        for name in ("ARCH", "FEDORA"):
+            self.assertIn(f"use constant {name}_ENABLED => 0;", INSTALL)
+        for linux, target in ((False, "macos-arm64.zip"), (True, "ubuntu-amd64.deb")):
+            with self.subTest(target=target):
+                output = self.invoke(linux=linux, ARCH_ENABLED="1", FEDORA_ENABLED="1")
+                self.assertIn("Verified Taskling 0.1.0 (stable, build 10001001)", output)
+                self.assertIn("https://raw.githubusercontent.com/arcee-ai/taskling/main/updates/stable.json",
+                              self.calls)
+                self.assertIn("https://github.com/arcee-ai/taskling/releases/download/v0.1.0/"
+                              "Taskling-0.1.0-" + target, self.calls)
+                self.assertNotIn("updates/beta", self.calls)
+                self.assertNotIn("updates/arch", self.calls)
+                self.assertNotIn("updates/fedora", self.calls)
 
     def test_missing_pin_and_lock(self):
         self.prepare("UNCONFIGURED")

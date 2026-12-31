@@ -44,11 +44,10 @@ def build(spki, certificate, fingerprint, target):
     if not re.fullmatch("[0-9A-F]{40}", original) or original == pin:
         raise ValueError("expected a distinct disposable signing key")
     script = before + field + pin + "';\n" + after
-    for flag in ("DOWNLOADS_ENABLED", "FEDORA_ENABLED"):
-        old = f"use constant {flag} => 0;"
-        if script.count(old) != 1:
-            raise ValueError("unexpected installer template")
-        script = script.replace(old, f"use constant {flag} => 1;")
+    if (script.count("use constant DOWNLOADS_ENABLED => 1;") != 1 or
+            script.count("use constant FEDORA_ENABLED => 0;") != 1):
+        raise ValueError("unexpected installer template")
+    script = script.replace("use constant FEDORA_ENABLED => 0;", "use constant FEDORA_ENABLED => 1;")
     with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o700), "w") as out:
         out.write(script)
 
