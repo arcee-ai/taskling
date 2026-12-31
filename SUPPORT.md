@@ -33,10 +33,9 @@ app version, channel, operating system, processor and how you used Taskling
 (for example, the desktop window or a browser). Usage reports exclude prompts,
 replies, code, file paths and account details.
 
-Choose **Turn off** on the first-launch notice or open
-**Settings → General → Privacy** and switch off **Share usage data with Arcee**.
-This stops collection and clears unsent events. An upload already in progress
-can finish.
+To opt out, open **Settings → General → Privacy** and turn off
+**Share anonymous performance data**. This stops collection and clears
+unsent events. An upload already in progress can finish.
 
 To opt out before first launch, set `DO_NOT_TRACK=1` in the app's environment.
 This overrides the switch while set. Fully quit Taskling before relaunching.
