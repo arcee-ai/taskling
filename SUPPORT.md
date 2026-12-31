@@ -24,6 +24,30 @@ the last `)` in the command, so it ends with `install.sh --beta)`. A beta
 installation receives beta updates. The installer leaves an existing app
 on its current channel.
 
+## Usage data
+
+Sharing with Arcee is on by default. Taskling reports first launch, first
+reply, active days and daily counts of sessions started and turns completed,
+cancelled or failed. Reports include a random profile ID, event ID and time,
+app version, channel, operating system, processor and how you used Taskling
+(for example, the desktop window or a browser). Usage reports exclude prompts,
+replies, code, file paths and account details.
+
+Choose **Turn off** on the first-launch notice or open
+**Settings → General → Privacy** and switch off **Share usage data with Arcee**.
+This stops collection and clears unsent events. An upload already in progress
+can finish.
+
+To opt out before first launch, set `DO_NOT_TRACK=1` in the app's environment.
+This overrides the switch while set. Fully quit Taskling before relaunching.
+
+- **Mac** — With the default zsh shell, add `export DO_NOT_TRACK=1` to
+  `~/.zprofile`. Taskling reads your login shell's preference even when
+  you open the app from Finder or the Dock.
+- **Ubuntu** — Run `DO_NOT_TRACK=1 /usr/bin/taskling-desktop` for one launch.
+  For launches from Show Apps, add `export DO_NOT_TRACK=1` to `~/.profile`,
+  then sign out and back in.
+
 ## Install or update safely
 
 The terminal installer uses an embedded public key to verify each release

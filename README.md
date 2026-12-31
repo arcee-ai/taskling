@@ -20,6 +20,11 @@ Ubuntu 24.04. The Ubuntu package is the only Linux download listed here.
 [how to bring your history over](SUPPORT.md#bring-your-pilot-history-over)
 before opening Taskling.
 
+Taskling shares usage data with Arcee by default, including first launch,
+first reply and daily activity counts. These reports exclude your prompts,
+replies and code. Choose **Turn off** on the first-launch notice or
+[disable sharing before launch with `DO_NOT_TRACK=1`](SUPPORT.md#usage-data).
+
 ## Install from a browser
 
 **Mac** — On Apple silicon with macOS 14 or later, open the disk image,

@@ -20,7 +20,7 @@ use JSON::PP;
 use MIME::Base64 qw(decode_base64 encode_base64);
 
 STDOUT->autoflush(1);
-use constant DOWNLOADS_ENABLED => 0;
+use constant DOWNLOADS_ENABLED => 1;
 my $pin = <<'PEM';
 -----BEGIN PUBLIC KEY-----
 MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAnN9wPGF9faUdzPIvt8E5

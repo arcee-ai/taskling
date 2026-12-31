@@ -5,8 +5,10 @@ installer, direct downloads and native commands to disposable fixtures, and
 leave the release switches alone.
 
 - `python3 -B tests/install.py -v` checks the Mac and Ubuntu paths with
-  OpenSSL and system Perl. Set `SIGNED_EXAMPLES` to a directory of release
-  samples to include the optional signature compatibility check.
+  OpenSSL and system Perl. It exercises the README terminal command with
+  the shipped switches, checks the stable ZIP and DEB URLs, and simulates
+  pausing downloads in a separate copy. Set `SIGNED_EXAMPLES` to a directory
+  of release samples to include the optional signature compatibility check.
 - `python3 -B tests/arch.py -v` separately checks the disabled Arch path.
   It needs Python 3.14 or later with Zstandard support and GnuPG. It creates
   an isolated certificate with a signing subkey, signs a synthetic package
@@ -64,7 +66,7 @@ python3 -B tests/fixture-fedora.py public.pem package.asc fingerprint guest-inst
 Use the feed's public RSA key in SPKI PEM format, one ASCII-armored RSA-3072
 public signing certificate and its uppercase 40-character primary fingerprint.
 The helper rejects reuse of either release key. It creates a new file,
-substitutes only the disposable feed and RPM keys, and enables the core
-and Fedora switches in that copy. The Arch key and switch stay unchanged.
+substitutes only the disposable feed and RPM keys, and enables Fedora
+in that copy. The core switch, Arch key and Arch switch stay unchanged.
 The helper never needs private keys. Keep the copy out of distribution.
 Transfer it and the matching signed test files to the disposable guest.
