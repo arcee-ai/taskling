@@ -22,7 +22,10 @@ before opening Taskling.
 
 Taskling shares usage data with Arcee by default, including first launch,
 first reply and daily activity counts. These reports exclude your prompts,
-replies and code. Choose **Turn off** on the first-launch notice or
+replies and code. In Taskling 0.1.1, there’s no first-launch banner. To opt out,
+open **Settings → General → Privacy** and turn off **Share anonymous performance data**.
+If you’re still on 0.1.0, you can choose **Turn off** on the first-launch notice.
+On either version, you can
 [disable sharing before launch with `DO_NOT_TRACK=1`](SUPPORT.md#usage-data).
 
 ## Install from a browser
