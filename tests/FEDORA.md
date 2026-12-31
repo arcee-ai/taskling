@@ -57,7 +57,7 @@ bypass signature checks or manually edit installation records.
 Quit the app, run `sudo dnf5 remove taskling-desktop` and review the removal
 plan. The RPM key remains trusted. Check `rpmkeys --list` and confirm no
 other package needs that key. To withdraw trust in this guest, run
-`sudo rpmkeys --delete FULL_FINGERPRINT` with the exact fingerprint you
+`sudo rpmkeys --erase FULL_FINGERPRINT` with the exact fingerprint you
 approved. Check the list again. Leave unrelated keys in place.
 
 If a key is compromised, stop distribution and installation, revoke the

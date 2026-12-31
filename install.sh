@@ -269,8 +269,8 @@ FEDORA_KEY
 my $rpm_query = '%{NAME} %{EPOCH} %{VERSION} %{RELEASE} %{ARCH} %{VCS}\n';
 
 sub fedora_host {
-    my ($release) = @_;
-    $release =~ /^VARIANT_ID=(?:workstation|"workstation")$/m
+    my ($release, $arch) = @_;
+    $arch eq 'x86_64' && $release =~ /^VARIANT_ID=(?:workstation|"workstation")$/m
         && $release =~ /^VERSION_ID=(?:45|"45")$/m
         && !-e '/run/ostree-booted' && !-e '/sysroot/ostree' && !-e '/ostree'
         or die "Use conventional Fedora Workstation 45 x86-64. Atomic desktops are unsupported.\n";
@@ -384,11 +384,11 @@ sub platform {
         my ($major) = output('sw_vers', '-productVersion') =~ /\A([0-9]+)\./;
         return 'zip' if $major && $major >= 14;
     }
-    if ($os eq 'Linux' && $arch eq 'x86_64') {
+    if ($os eq 'Linux' && ($arch eq 'x86_64' || FEDORA_ENABLED)) {
         my $release = read_file('/usr/lib/os-release');
-        return fedora_host($release) if FEDORA_ENABLED && $release =~ /^ID=(?:fedora|"fedora")$/m;
-        return 'pkg.tar.zst' if ARCH_ENABLED && $release =~ /^ID=(?:arch|"arch")$/m;
-        return 'deb' if $release =~ /^ID=(?:ubuntu|"ubuntu")$/m
+        return fedora_host($release, $arch) if FEDORA_ENABLED && $release =~ /^ID=(?:fedora|"fedora")$/m;
+        return 'pkg.tar.zst' if $arch eq 'x86_64' && ARCH_ENABLED && $release =~ /^ID=(?:arch|"arch")$/m;
+        return 'deb' if $arch eq 'x86_64' && $release =~ /^ID=(?:ubuntu|"ubuntu")$/m
             && $release =~ /^VERSION_ID=(?:24\.04|"24\.04")$/m
             && output('dpkg', '--print-architecture') eq 'amd64';
     }
