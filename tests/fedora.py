@@ -87,6 +87,43 @@ class Fedora(unittest.TestCase):
     def invoke(self, **kw):
         return self.case.invoke(linux=True, fedora_test="1", **kw)
 
+    def test_installer_pins_and_guest_copy(self):
+        source = (install.ROOT / "install.sh").read_text()
+        self.assertEqual(source, install.INSTALL)
+        for switch in ("DOWNLOADS", "ARCH", "FEDORA"):
+            self.assertIn(f"use constant {switch}_ENABLED => 0;", source)
+        pin = source.split("my $fedora_fingerprint = '")[1].split("'")[0]
+        self.assertEqual(pin, "44EFD29D7A93C8F9F878594B8BC21B4E291B391E")
+        cert = source.split("<<'FEDORA_KEY';\n")[1].split("\nFEDORA_KEY\n")[0]
+        with TemporaryDirectory() as home:
+            listing = subprocess.check_output(
+                ["gpg", "--no-options", "--homedir", home, "--batch", "--no-autostart",
+                 "--with-colons", "--show-keys"], text=True, input=cert + "\n")
+        rows = [line.split(":") for line in listing.splitlines()]
+        self.assertEqual([r[9] for r in rows if r[0] == "fpr"], [pin])
+        key, = [r for r in rows if r[0] in ("pub", "sub", "sec", "ssb")]
+        self.assertEqual((key[0], key[2], key[3]), ("pub", "3072", "1"))
+        self.assertNotIn(key[1], ("r", "e", "d", "i"))
+        self.assertIn("s", key[11])
+
+        # Compare the complete projection, including the unchanged Arch key.
+        feed = source.split("<<'PEM';\n")[1].split("\nPEM\n")[0]
+        expected = source.replace(feed, self.case.pin).replace(pin, self.pin)
+        expected = expected.replace(cert, self.cert.decode().strip())
+        expected = expected.replace("DOWNLOADS_ENABLED => 0", "DOWNLOADS_ENABLED => 1")
+        expected = expected.replace("FEDORA_ENABLED => 0", "FEDORA_ENABLED => 1")
+        self.assertEqual(self.script, expected)
+
+        original_feed, original_cert, original_pin = [self.root / n for n in ("feed.pem", "rpm.asc", "pin")]
+        original_feed.write_text(feed + "\n")
+        original_cert.write_text(cert + "\n")
+        original_pin.write_text(pin + "\n")
+        for args in ((original_feed, self.asc, self.fp), (self.pub, original_cert, original_pin)):
+            out = self.root / "unused"
+            result = subprocess.run([*self.helper, *args, out], capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(out.exists())
+
     def test_public_inputs_only(self):
         output = self.root / "new"
         for key, pin in [(self.case.private, self.fp), (self.pub, self.root / "wrong")]:
