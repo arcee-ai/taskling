@@ -36,8 +36,16 @@ signature and verification of the new one before resuming.
 ## Fedora checks
 
 Fedora installation is disabled. The [guest walkthrough](FEDORA.md) is for
-disposable machines only. No production RPM key or Fedora download link is
-configured.
+disposable machines only. The installer pins the Fedora RPM public key but
+does not enroll it or offer Fedora downloads while the switch is off.
+Verify its full fingerprint independently before rotating the key.
+
+- The RSA-3072 signing key fingerprint is
+  `44EFD29D7A93C8F9F878594B8BC21B4E291B391E`.
+- Rotate before December 30, 2028 UTC. Update the certificate and fingerprint
+  together, check the package and updater pins, and test the transition in
+  a disposable guest. See [removal and revocation](FEDORA.md#removal-and-key-revocation)
+  for withdrawing trust.
 
 Run `python3 -B tests/fedora.py -v` as a regular user with GnuPG, OpenSSL,
 Python 3 and system Perl. It signs test metadata with a temporary RSA key,
@@ -55,6 +63,8 @@ python3 -B tests/fixture-fedora.py public.pem package.asc fingerprint guest-inst
 
 Use the feed's public RSA key in SPKI PEM format, one ASCII-armored RSA-3072
 public signing certificate and its uppercase 40-character primary fingerprint.
-The helper creates a new file, enables only the core and Fedora switches in
-that copy, and never needs private keys. Keep the copy out of distribution.
+The helper rejects reuse of either release key. It creates a new file,
+substitutes only the disposable feed and RPM keys, and enables the core
+and Fedora switches in that copy. The Arch key and switch stay unchanged.
+The helper never needs private keys. Keep the copy out of distribution.
 Transfer it and the matching signed test files to the disposable guest.

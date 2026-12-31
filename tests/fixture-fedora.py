@@ -29,15 +29,26 @@ def build(spki, certificate, fingerprint, target):
             raise ValueError("expected the disposable RSA signing key only")
         armor = subprocess.check_output([*gpg, "--armor", "--export", pin], text=True).strip()
     script = (Path(__file__).resolve().parents[1] / "install.sh").read_text()
-    before, rest = script.split("<<'PEM';\n")
-    script = before + "<<'PEM';\n" + pem.decode("ascii") + "PEM\n" + rest.split("\nPEM\n")[1]
-    for old, new in [("DOWNLOADS_ENABLED => 0", "DOWNLOADS_ENABLED => 1"),
-                     ("FEDORA_ENABLED => 0", "FEDORA_ENABLED => 1"),
-                     ("UNCONFIGURED_FEDORA_FINGERPRINT", pin),
-                     ("UNCONFIGURED_FEDORA_CERTIFICATE", armor)]:
+    # The installer contains two OpenPGP certificates. Bind replacements to
+    # their named fields so the Arch certificate and switch stay untouched.
+    for marker, replacement in [("PEM", pem.decode("ascii").strip()), ("FEDORA_KEY", armor)]:
+        start, end = f"<<'{marker}';\n", f"\n{marker}\n"
+        before, rest = script.split(start)
+        original, after = rest.split(end)
+        if original == replacement:
+            raise ValueError("use disposable public keys")
+        script = before + start + replacement + end + after
+    field = "my $fedora_fingerprint = '"
+    before, rest = script.split(field)
+    original, after = rest.split("';\n", 1)
+    if not re.fullmatch("[0-9A-F]{40}", original) or original == pin:
+        raise ValueError("expected a distinct disposable signing key")
+    script = before + field + pin + "';\n" + after
+    for flag in ("DOWNLOADS_ENABLED", "FEDORA_ENABLED"):
+        old = f"use constant {flag} => 0;"
         if script.count(old) != 1:
             raise ValueError("unexpected installer template")
-        script = script.replace(old, new)
+        script = script.replace(old, f"use constant {flag} => 1;")
     with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o700), "w") as out:
         out.write(script)
 
