@@ -30,9 +30,14 @@ if cmd in ("curl", "wget"):
         if os.environ.get("partial"):
             sys.exit(1)
     elif url.endswith(".json"):
-        assert url == f"https://raw.githubusercontent.com/arcee-ai/taskling/main/updates/{os.environ['requested']}.json"
+        prefix = "arch/" if os.environ.get("arch_test") else ""
+        assert url == f"https://raw.githubusercontent.com/arcee-ai/taskling/main/updates/{prefix}{os.environ['requested']}.json"
         sys.stdout.buffer.write((root / "feed").read_bytes())
     else:
+        if os.environ.get("arch_test"):
+            row = next(a for a in p["assets"] if a["url"] == url)
+            sys.stdout.buffer.write((root / row["name"]).read_bytes())
+            sys.exit(0)
         kind = "deb" if linux else "zip"
         assert url == next(a["url"] for a in p["assets"] if a["kind"] == kind)
         sys.stdout.buffer.write((root / "asset").read_bytes())
@@ -40,6 +45,20 @@ elif cmd == "uname":
     print(os.environ["os"] if args == ["-s"] else os.environ["arch"])
 elif cmd == "sw_vers":
     print(os.environ.get("mac", "14.0"))
+elif cmd == "pacman":
+    assert args == ["-T", "--", "git", "gtk3>=3"]
+    if os.environ.get("missing"):
+        print("gtk3>=3")
+        sys.exit(127)
+elif cmd == "python":
+    assert os.environ.get("arch_test") and args[:2] == ["-IB", "-c"]
+    assert os.geteuid() != 0
+    args[2] = args[2].replace("/usr/bin/python", sys.executable)
+    if os.environ.get("substitute"):
+        import subprocess
+        data = sys.stdin.buffer.read()
+        sys.exit(subprocess.run([sys.executable, *args], input=data[:-1] + bytes([data[-1] ^ 1])).returncode)
+    os.execv(sys.executable, [sys.executable, *args])
 elif cmd == "dpkg":
     print("amd64")
 elif cmd == "dpkg-query":

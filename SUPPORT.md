@@ -38,6 +38,10 @@ later. You don't need to change your security settings.
   The command won't replace a different app or switch channels. On Mac, check
   both Applications folders. Keep one working copy and avoid running from
   the disk image. Use the same account that installed the app.
+- **Ubuntu can't install the download.** Confirm you have Ubuntu 24.04 on
+  x86-64. Check your internet connection so Ubuntu can resolve dependencies.
+  If a package is unavailable, complete your usual system maintenance before
+  retrying. Don't force installation or disable the browser sandbox.
 - **Ubuntu reports a busy package manager.** Wait for other installs to
   finish. If Ubuntu reports an interrupted installation, follow its package
   repair instructions before trying again. Don't delete lock files. Only one

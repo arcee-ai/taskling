@@ -1,10 +1,14 @@
 #!/bin/sh
-# Run as the person who will use Taskling. Only the Ubuntu package manager needs sudo.
+# Run as the person who will use Taskling. Only native Linux package installation needs sudo.
 set -eu
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
 unset PERL5LIB PERL5OPT PERLLIB
 umask 077
+if [ ! -x /usr/bin/perl ]; then
+    echo "Taskling needs system Perl. Install it during normal system maintenance and retry." >&2
+    exit 1
+fi
 exec /usr/bin/perl - "$@" <<'INSTALLER'
 use strict;
 use warnings;
@@ -33,6 +37,8 @@ PEM
 my $json = JSON::PP->new->utf8->canonical;
 my $repo = 'arcee-ai/taskling';
 my $home = $ENV{HOME} // '';
+my $folder = @ARGV >= 2 && $ARGV[-2] eq '--download' ? (splice @ARGV, -2)[1] : undef;
+my $arch_route;
 my $channel = !@ARGV ? 'stable' : @ARGV == 1 && $ARGV[0] eq '--beta' ? 'beta'
     : die "Usage: sh install.sh [--beta]\n";
 $ENV{LC_ALL} = 'C';
@@ -53,7 +59,7 @@ sub output {
 
 sub read_file {
     my ($path) = @_;
-    sysopen my $fh, $path, O_RDONLY | O_NOFOLLOW or die "Cannot read $path.\n";
+    sysopen my $fh, $path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK or die "Cannot read $path.\n";
     -f $fh && -s $fh <= 4_194_304 or die "Invalid file at $path.\n";
     local $/;
     return scalar <$fh>;
@@ -66,6 +72,194 @@ sub write_file {
     close $fh or die "Cannot finish writing $path.\n";
 }
 
+# Arch is gated separately. Keep both key pins independent of release metadata.
+use constant ARCH_ENABLED => 0;
+my $arch_primary = 'F3D9B7DA2164D74756F541E6A7A7A8E2BD5C72BE';
+my $arch_signer = '7ECCEF94A1284E372FDD90E7A04088209E1CDF07';
+my $arch_certificate = <<'CERTIFICATE';
+-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mDMEazWh+RYJKwYBBAHaRw8BAQdAI27mt7BoZkvi0H6UymuFsPNssVJ23P5pcuKZ
+6hTl6Vi0JUFyY2VlIEFJIFRhc2tsaW5nIEFyY2ggTGludXggUGFja2FnZXOIrwQT
+FgoAVxYhBPPZt9ohZNdHVvVB5qenqOK9XHK+BQJrNaH5GxSAAAAAAAQADm1hbnUy
+LDIuNSsxLjEyLDAsMwIbAQULCQgHAgIiAgYVCgkICwIEFgIDAQIeBwIXgAAKCRCn
+p6jivVxyvtDiAQC0XWOIlUtG2FJjeMDU5gDMJrm44K1fMZXLmvSpRgowyQD/ULqI
+Re7OrT/3B4AD2y9o9rrmXW9WuNaYxArZpq4QbgO4MwRrNaH5FgkrBgEEAdpHDwEB
+B0BSi8enSERxZZ+tkrYY7N+jt6lcQhweB1jjW15e5FiDG4kBEQQYFgoAQhYhBPPZ
+t9ohZNdHVvVB5qenqOK9XHK+BQJrNaH5GxSAAAAAAAQADm1hbnUyLDIuNSsxLjEy
+LDAsMwIbAgUJA8JnAACBCRCnp6jivVxyvnYgBBkWCgAdFiEEfszvlKEoTjcv3ZDn
+oECIIJ4c3wcFAms1ofkACgkQoECIIJ4c3weEMwD+IQ7ukXiwVBV69D0/iuk2aP2M
+ja5/doo4+MFmiurpfxEBAK40AyHZDb3bhAXOi54oNWL5U3wPQuzu9KbsZCeUPmcJ
+Md8BALtDIko8OiEdmP9O4293tAqC+c/N4ZEZKfTHbDenAronAP9G47cVofU1YKfg
+mdWmAlR+f1Ota34QaFa5sVXSOVFSBA==
+=VKbh
+-----END PGP PUBLIC KEY BLOCK-----
+CERTIFICATE
+
+sub install_arch {
+    my ($tmp, $release, $envelope, $folder) = @_;
+    for my $tool (qw(python gpg pacman sudo)) {
+        -x "/usr/bin/$tool" or die "Missing $tool. Retry after normal full-system maintenance.\n";
+    }
+    die "Oversized signature.\n" if $release->{assets}[1]{size} > 65536;
+    for my $row (@{$release->{assets}}) {
+        next if defined $folder;
+        print "Downloading $row->{name}…\n";
+        download($row->{url}, "$tmp/$row->{name}", $row->{size});
+    }
+    # Use the system Python only on this route. Treat local downloads exactly
+    # like network inputs. No user-selected path crosses the sudo boundary.
+    my @args = ($tmp, $folder // $tmp, $arch_primary, $arch_signer, $arch_certificate, $pin, $envelope);
+    run('/usr/bin/python', '-IB', '-c', <<'ARCH', @args);
+import base64, hashlib, json, os, re, shutil, stat, subprocess, sys, tarfile, tempfile
+from pathlib import Path
+
+work, source, primary, signer, cert, rsa, envelope = sys.argv[1:]
+if sys.version_info < (3, 14):
+    sys.exit("Python 3.14 or later is required. Retry after normal full-system maintenance.")
+release = json.loads(base64.b64decode(json.loads(envelope)["payload"]))
+package, signature = release["assets"]
+library = "usr/lib/taskling-desktop/"
+runtime = ("update.py", "arch_release.py", "contract.py", "package.gpg", "public.pem")
+
+
+def require(ok, message):
+    if not ok:
+        sys.exit(message)
+
+
+def copy_asset(asset, dst):
+    fd = os.open(Path(source) / asset["name"], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    digest = hashlib.sha256()
+    with os.fdopen(fd, "rb") as src:
+        require(stat.S_ISREG(os.fstat(fd).st_mode), "Expected a regular download.")
+        while chunk := src.read(1024 * 1024):
+            require(dst.tell() + len(chunk) <= asset["size"], "Oversized download.")
+            digest.update(chunk)
+            dst.write(chunk)
+    require(dst.tell() == asset["size"] and digest.hexdigest() == asset["sha256"],
+            "Download size or checksum mismatch.")
+    dst.seek(0)
+
+
+def verify_signature(archive, sig):
+    ring = Path(work, "verification.gpg")
+    gpg = ["gpg", "--homedir", work, "--no-options", "--batch", "--no-autostart"]
+    ring.write_bytes(subprocess.check_output([*gpg, "--dearmor"], input=cert.encode()))
+    keys = subprocess.check_output([*gpg, "--with-colons", "--show-keys", ring], text=True, stderr=subprocess.PIPE)
+    require([r.split(":")[9] for r in keys.splitlines() if r.startswith("fpr:")] == [primary, signer],
+            "Unexpected certificate fingerprints.")
+    status = subprocess.check_output([*gpg, "--no-default-keyring", "--keyring", ring,
+                                      "--no-auto-key-retrieve", "--status-fd", "1",
+                                      "--verify", sig, "-"], stdin=archive, text=True, stderr=subprocess.PIPE)
+    records = [line.split()[1:] for line in status.splitlines() if line.startswith("[GNUPG:] ")]
+    good = [row for row in records if row[0] == "VALIDSIG"]
+    bad = {"BADSIG", "ERRSIG", "EXPKEYSIG", "EXPSIG", "REVKEYSIG", "KEYEXPIRED", "SIGEXPIRED"}
+    require(len(good) == 1 and len(good[0]) == 11 and good[0][1] == signer
+            and good[0][-1] == primary and good[0][7] == "22"
+            and good[0][8] in {"8", "9", "10"} and good[0][9] == "00"
+            and not any(row[0] in bad for row in records), "Unexpected package signer.")
+    archive.seek(0)
+    return ring.read_bytes()
+
+
+def checked_files(archive, certificate):
+    names = {library + name: name for name in (*runtime, "installed.json")}
+    names[".PKGINFO"] = ".PKGINFO"
+    found = {}
+    # Never unpack paths from the tarball, even in unprivileged staging.
+    with tarfile.open(fileobj=archive, mode="r|zst") as tar:
+        for entry in tar:
+            name = names.get(entry.name)
+            if name:
+                require(name not in found and entry.isreg() and 0 < entry.size <= 1048576,
+                        "Invalid or duplicate package component.")
+                found[name] = tar.extractfile(entry).read()
+    require(len(found) == len(names), "Missing package component.")
+    require(found["package.gpg"] == certificate and found["public.pem"] == rsa.encode(),
+            "Package trust anchors differ.")
+    identity = {key: value for key, value in release.items() if key != "assets"}
+    require(found["installed.json"] == json.dumps(identity, sort_keys=True, separators=(",", ":")).encode(),
+            "Incorrect package release.")
+    fields = {}
+    for line in found[".PKGINFO"].decode().splitlines():
+        field, sep, value = line.partition(" = ")
+        if sep:
+            fields.setdefault(field, []).append(value)
+    version = release["version"].replace("-beta.", "beta") + "-1"
+    require(fields.get("pkgname") == ["taskling-desktop"] and fields.get("pkgver") == [version]
+            and fields.get("arch") == ["x86_64"] and not {"conflict", "replaces"} & fields.keys(),
+            "Unexpected package identity or relationships.")
+    deps = fields.get("depend", [])
+    require(deps and all(re.fullmatch(r"[a-zA-Z0-9@._+][a-zA-Z0-9@._+:<>=-]*", d) for d in deps),
+            "Invalid package dependencies.")
+    check = subprocess.run(["pacman", "-T", "--", *deps], capture_output=True, text=True)
+    missing = [d for d in check.stdout.splitlines() if d in deps]
+    if missing:
+        sys.exit("Missing dependencies: " + ", ".join(missing) +
+                 ". Retry after normal full-system maintenance.")
+    require(check.returncode == 0 and not check.stdout, "Cannot confirm installed dependencies.")
+    return found
+
+
+# The verified package owns pacman configuration, locking, replay protection
+# and recovery. Pass only verified bytes, rehashed in a private root directory.
+stage = """
+import hashlib, json, os, subprocess, sys, tempfile
+from pathlib import Path
+
+os.umask(0o077)
+os.environ.clear()
+os.environ.update(PATH='/usr/bin', HOME='/root', LC_ALL='C')
+with tempfile.TemporaryDirectory(dir='/var/tmp') as temp:
+    for name, size, expected in json.loads(sys.argv[1]):
+        if not name or Path(name).name != name or name == "..":
+            sys.exit('Invalid staging name.')
+        digest = hashlib.sha256()
+        with Path(temp, name).open('xb') as out:
+            while size:
+                chunk = sys.stdin.buffer.read(min(size, 1048576))
+                if not chunk:
+                    sys.exit('Incomplete staged file.')
+                digest.update(chunk)
+                size -= len(chunk)
+                out.write(chunk)
+        if digest.hexdigest() != expected:
+            sys.exit('Staged file checksum mismatch.')
+    os.chdir(temp)
+    sys.exit(subprocess.call(['/usr/bin/python', '-IB', 'update.py', '--install', sys.argv[2],
+                              '--download', str(Path(temp, 'update-arch.json'))]))
+"""
+
+
+def install(archive, files, sig):
+    inputs = {name: files[name] for name in runtime}
+    inputs.update({"update-arch.json": envelope.encode(), signature["name"]: sig})
+    plan = [(name, len(data), hashlib.sha256(data).hexdigest()) for name, data in inputs.items()]
+    plan.append((package["name"], package["size"], package["sha256"]))
+    archive.seek(0)
+    print("Verified Taskling " + release["version"] + ". Authorize package installation.", flush=True)
+    with subprocess.Popen(["sudo", "/usr/bin/python", "-IB", "-c", stage,
+                           json.dumps(plan), release["channel"]], stdin=subprocess.PIPE) as child:
+        with child.stdin as stream:
+            for data in inputs.values():
+                stream.write(data)
+            shutil.copyfileobj(archive, stream)
+        require(child.wait() == 0, "Taskling installation did not complete.")
+    print("Open Taskling from your applications menu.")
+
+
+try:
+    with tempfile.TemporaryFile(dir=work) as archive, tempfile.NamedTemporaryFile(dir=work) as sig:
+        copy_asset(package, archive)
+        copy_asset(signature, sig)
+        certificate = verify_signature(archive, sig.name)
+        install(archive, checked_files(archive, certificate), sig.read())
+except (OSError, subprocess.CalledProcessError, ValueError, tarfile.TarError):
+    sys.exit("Could not verify or install the package. Check the files and system dependencies.")
+ARCH
+}
+
 sub platform {
     my $os = output('uname', '-s');
     my $arch = output('uname', '-m');
@@ -75,6 +269,7 @@ sub platform {
     }
     if ($os eq 'Linux' && $arch eq 'x86_64') {
         my $release = read_file('/usr/lib/os-release');
+        return 'pkg.tar.zst' if ARCH_ENABLED && $release =~ /^ID=(?:arch|"arch")$/m;
         return 'deb' if $release =~ /^ID=(?:ubuntu|"ubuntu")$/m
             && $release =~ /^VERSION_ID=(?:24\.04|"24\.04")$/m
             && output('dpkg', '--print-architecture') eq 'amd64';
@@ -130,6 +325,10 @@ sub validate {
     $order =~ /\A[0-9]{8}\z/ && $order > 10_000_000 && $order <= 99_989_999
         && $sha =~ /\A[0-9a-f]{40}\z/ or die "Invalid release identity.\n";
     my %targets = (zip => ['macos', 'arm64'], dmg => ['macos', 'arm64'], deb => ['ubuntu', 'amd64']);
+    if ($arch_route) {
+        %targets = map { $_ => ["arch", "x86_64"] } qw(pkg.tar.zst pkg.tar.zst.sig);
+        $p->{assets}[0]{kind} eq "pkg.tar.zst" or die "Unexpected package order.\n";
+    }
     my @rows;
     for my $row (@{$p->{assets}}) {
         my ($kind, $size, $hash) = @$row{qw(kind size sha256)};
@@ -171,7 +370,7 @@ sub owned_dir {
 
 sub remember {
     my ($state, $release) = @_;
-    my $file = "$state/$channel.json";
+    my $file = "$state/" . ($arch_route ? "arch-" : "") . "$channel.json";
     my $body = $json->encode($release);
     if (-e $file || -l $file) {
         my $previous = read_file($file);
@@ -319,6 +518,13 @@ sub install_ubuntu {
 sub main {
     die "Run the installer as your own user, without sudo.\n" if !$>;
     my $kind = platform();
+    $arch_route = $kind eq 'pkg.tar.zst';
+    die "Local package installation unavailable.\n" if defined $folder && !$arch_route;
+    if ($arch_route) {
+        $arch_primary =~ /\A[A-F0-9]{40}\z/ && $arch_signer =~ /\A[A-F0-9]{40}\z/
+            && $arch_primary ne $arch_signer && $arch_certificate =~ /^-----BEGIN PGP PUBLIC KEY BLOCK-----/
+            or die "Taskling downloads are not available yet.\n";
+    }
     die "Taskling downloads are not available yet.\n" unless DOWNLOADS_ENABLED && $pin =~ /^-----BEGIN PUBLIC KEY-----/;
     $home =~ m{\A/} && -d $home && -O $home or die "Check your home folder.\n";
     my $state = "$home/.taskling-installer";
@@ -328,10 +534,16 @@ sub main {
     flock($lock, LOCK_EX | LOCK_NB) or die "Another installation is in progress.\n";
     my $tmp = tempdir('download-XXXXXXXX', DIR => $state, CLEANUP => 1);
     print "Checking the Taskling $channel release…\n";
-    download("https://raw.githubusercontent.com/$repo/main/updates/$channel.json", "$tmp/feed", 65536);
-    my $release = eval { authenticate($tmp, read_file("$tmp/feed")) }
+    my $feed = $arch_route ? "arch/$channel" : $channel;
+    unless (defined $folder) {
+        download("https://raw.githubusercontent.com/$repo/main/updates/$feed.json", "$tmp/feed", 65536);
+    }
+    my $envelope = read_file(defined $folder ? "$folder/update-arch.json" : "$tmp/feed");
+    length($envelope) <= 65536 or die "Oversized metadata.\n";
+    my $release = eval { authenticate($tmp, $envelope) }
         or die "Cannot authenticate this $channel release. Check the connection and retry.\n";
     remember($state, $release);
+    return install_arch($tmp, $release, $envelope, $folder) if $arch_route;
     my ($asset) = grep { $_->{kind} eq $kind } @{$release->{assets}};
     my $install;
     if ($kind eq 'zip') {
